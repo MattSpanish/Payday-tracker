@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="A personal payday, expense, daily spending, and savings tracker.">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>Payday — money tracker</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a class="brand" href="#"><span class="brand-icon">P</span> payday</a>
+      <div class="topbar-actions">
+        <button class="icon-pill-button install-pill" id="install-button" type="button" hidden>Install app</button>
+        <button class="icon-pill-button" id="backup-button" type="button" title="Backup & Export">Export / Backup</button>
+        <button class="currency-button" id="currency-button" type="button">PHP ₱</button>
+      </div>
+    </header>
+
+    <div class="update-banner" id="update-banner" hidden>
+      <span>A new version of Payday is ready.</span>
+      <button type="button" class="primary" id="reload-update-btn">Update now</button>
+    </div>
+
+    <section class="intro">
+      <p class="eyebrow">YOUR MONEY, CLEARLY TRACKED</p>
+      <h1>Money in.<br><em>Everything accounted for.</em></h1>
+      <p>Plan paydays, check off bills, log daily spending, and grow your savings goals.</p>
+    </section>
+
+    <section class="overview-controls">
+      <div class="period-pills" id="period-pills" role="tablist" aria-label="Summary period">
+        <button type="button" class="period-pill active" data-period="month">This month</button>
+        <button type="button" class="period-pill" data-period="30d">Last 30 days</button>
+        <button type="button" class="period-pill" data-period="all">All time</button>
+      </div>
+      <select id="month-filter" class="month-select" aria-label="Filter by month" hidden></select>
+    </section>
+
+    <section class="latest" id="latest-summary"></section>
+
+    <section class="quick-actions" aria-label="Quick actions">
+      <button class="primary" id="add-salary" type="button"><span>＋</span> Add payday</button>
+      <button class="secondary-action" id="add-quick-tx" type="button"><span>＋</span> Log expense / income</button>
+      <button class="secondary-action" id="add-goal-quick" type="button"><span>＋</span> New savings goal</button>
+    </section>
+
+    <nav class="tabs" id="main-tabs" aria-label="Tracker sections">
+      <button type="button" class="tab active" data-tab="paydays">Paydays <span class="tab-count" id="count-paydays">0</span></button>
+      <button type="button" class="tab" data-tab="daily">Daily log <span class="tab-count" id="count-daily">0</span></button>
+      <button type="button" class="tab" data-tab="breakdown">Breakdown</button>
+      <button type="button" class="tab" data-tab="goals">Goals <span class="tab-count" id="count-goals">0</span></button>
+    </nav>
+
+    <section id="tab-paydays" class="tab-panel active">
+      <div class="panel-toolbar">
+        <div>
+          <p class="eyebrow">PAYDAYS &amp; BILLS</p>
+          <h2>Salary plans</h2>
+        </div>
+        <div class="toolbar-filters">
+          <input type="search" id="payday-search" class="search-input" placeholder="Search payday or bill..." aria-label="Search paydays">
+          <select id="payday-status-filter" class="compact-select" aria-label="Filter by bill status">
+            <option value="all">All paydays</option>
+            <option value="unpaid">Has unpaid bills</option>
+            <option value="settled">All bills paid</option>
+          </select>
+        </div>
+      </div>
+      <div class="payday-list" id="payday-list"></div>
+    </section>
+
+    <section id="tab-daily" class="tab-panel" hidden>
+      <div class="panel-toolbar">
+        <div>
+          <p class="eyebrow">EVERYDAY MONEY</p>
+          <h2>Daily transactions</h2>
+        </div>
+        <div class="toolbar-filters">
+          <input type="search" id="daily-search" class="search-input" placeholder="Search transactions..." aria-label="Search transactions">
+          <select id="daily-category-filter" class="compact-select" aria-label="Filter by category">
+            <option value="all">All categories</option>
+          </select>
+        </div>
+      </div>
+      <div class="daily-summary-strip" id="daily-summary-strip"></div>
+      <div class="daily-list" id="daily-list"></div>
+    </section>
+
+    <section id="tab-breakdown" class="tab-panel" hidden>
+      <div class="panel-toolbar">
+        <div>
+          <p class="eyebrow">WHERE YOUR MONEY GOES</p>
+          <h2>Spending &amp; cashflow</h2>
+        </div>
+      </div>
+      <div class="breakdown-grid" id="breakdown-content"></div>
+    </section>
+
+    <section id="tab-goals" class="tab-panel" hidden>
+      <div class="panel-toolbar">
+        <div>
+          <p class="eyebrow">MONEY TARGETS</p>
+          <h2>Savings goals</h2>
+        </div>
+        <button class="secondary" id="add-goal-btn" type="button">＋ Add goal</button>
+      </div>
+      <div class="goals-list" id="goals-list"></div>
+    </section>
+
+    <footer>Your records are saved privately on this device. Export a JSON backup anytime.</footer>
+  </main>
+
+  <!-- Add / Edit Payday Dialog -->
+  <dialog id="salary-dialog">
+    <form id="salary-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="salary-dialog-eyebrow">NEW PAYDAY</p>
+      <h2 id="salary-dialog-title">Add your salary</h2>
+      <div class="form-row-2">
+        <label>Pay date
+          <input name="date" type="date" required>
+        </label>
+        <label>Income type
+          <select name="source">
+            <option value="Salary">Salary</option>
+            <option value="Side Income">Side Income</option>
+            <option value="Bonus">Bonus</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row-2">
+        <label>Label (optional)
+          <input name="title" maxlength="40" placeholder="e.g. 15th Payday">
+        </label>
+        <label>Amount received
+          <input name="salary" type="number" min="0.01" step="0.01" placeholder="20000" required>
+        </label>
+      </div>
+      <label>Notes (optional)
+        <input name="notes" maxlength="100" placeholder="e.g. Includes overtime">
+      </label>
+
+      <div class="expense-heading">
+        <div>
+          <strong>Planned bills &amp; deductions</strong>
+          <small>Check off items as you pay them.</small>
+        </div>
+        <div class="expense-heading-actions">
+          <button class="secondary" type="button" id="copy-prev-expenses" hidden>Copy last bills</button>
+          <button class="secondary" type="button" id="add-expense">＋ Add item</button>
+        </div>
+      </div>
+      <div id="expense-fields"></div>
+      <div class="form-total" id="form-total">Total planned <strong>₱0.00</strong></div>
+      <button class="primary save-salary" type="submit" id="save-salary-btn">Save payday</button>
+    </form>
+  </dialog>
+
+  <!-- Add / Edit Single Expense in Payday -->
+  <dialog id="add-expense-dialog">
+    <form id="add-expense-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="expense-dialog-eyebrow">PAYDAY ITEM</p>
+      <h2 id="expense-dialog-title">Add an expense</h2>
+      <p class="hint" id="expense-payday-date"></p>
+      <label>Expense name
+        <input name="name" maxlength="40" placeholder="e.g. Phone bill or savings" required>
+      </label>
+      <div class="form-row-2">
+        <label>Amount
+          <input name="amount" type="number" min="0.01" step="0.01" placeholder="500" required>
+        </label>
+        <label>Category
+          <select name="category" id="payday-expense-category"></select>
+        </label>
+      </div>
+      <label class="checkbox-label">
+        <input name="paid" type="checkbox" checked>
+        <span>Already paid / set aside</span>
+      </label>
+      <button class="primary save-salary" type="submit" id="save-expense-btn">Save expense</button>
+    </form>
+  </dialog>
+
+  <!-- Quick Daily Expense / Extra Income Dialog -->
+  <dialog id="quick-tx-dialog">
+    <form id="quick-tx-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="quick-tx-eyebrow">DAILY TRANSACTION</p>
+      <h2 id="quick-tx-title">Log expense or income</h2>
+      <div class="type-toggle" role="radiogroup" aria-label="Transaction type">
+        <label class="type-option">
+          <input type="radio" name="txType" value="expense" checked>
+          <span>Expense (Money out)</span>
+        </label>
+        <label class="type-option">
+          <input type="radio" name="txType" value="income">
+          <span>Extra Income (Money in)</span>
+        </label>
+      </div>
+      <div class="form-row-2">
+        <label>Date
+          <input name="date" type="date" required>
+        </label>
+        <label>Amount
+          <input name="amount" type="number" min="0.01" step="0.01" placeholder="250" required>
+        </label>
+      </div>
+      <label>Description
+        <input name="name" maxlength="48" placeholder="e.g. Groceries, lunch, freelance" required>
+      </label>
+      <div class="form-row-2" id="quick-tx-category-wrap">
+        <label>Category
+          <select name="category" id="quick-tx-category"></select>
+        </label>
+        <label>Attach to payday (optional)
+          <select name="attachPayday" id="quick-tx-payday">
+            <option value="">Daily log (standalone)</option>
+          </select>
+        </label>
+      </div>
+      <label>Note (optional)
+        <input name="note" maxlength="80" placeholder="e.g. Paid via GCash / Cash">
+      </label>
+      <button class="primary save-salary" type="submit" id="save-quick-tx-btn">Save transaction</button>
+    </form>
+  </dialog>
+
+  <!-- Savings Goal Dialog -->
+  <dialog id="goal-dialog">
+    <form id="goal-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="goal-dialog-eyebrow">SAVINGS GOAL</p>
+      <h2 id="goal-dialog-title">Create a goal</h2>
+      <label>Goal name
+        <input name="name" maxlength="40" placeholder="e.g. Emergency Fund, Travel" required>
+      </label>
+      <div class="form-row-2">
+        <label>Target amount
+          <input name="target" type="number" min="0.01" step="0.01" placeholder="50000" required>
+        </label>
+        <label>Already saved
+          <input name="saved" type="number" min="0" step="0.01" placeholder="0" value="0">
+        </label>
+      </div>
+      <label>Target date (optional)
+        <input name="deadline" type="date">
+      </label>
+      <button class="primary save-salary" type="submit">Save goal</button>
+    </form>
+  </dialog>
+
+  <!-- Goal Deposit / Withdraw Dialog -->
+  <dialog id="goal-adjust-dialog">
+    <form id="goal-adjust-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">UPDATE SAVINGS</p>
+      <h2 id="goal-adjust-title">Add to goal</h2>
+      <p class="hint" id="goal-adjust-hint"></p>
+      <div class="type-toggle" role="radiogroup" aria-label="Adjustment type">
+        <label class="type-option">
+          <input type="radio" name="adjustType" value="deposit" checked>
+          <span>Add savings (+)</span>
+        </label>
+        <label class="type-option">
+          <input type="radio" name="adjustType" value="withdraw">
+          <span>Withdraw (−)</span>
+        </label>
+      </div>
+      <label>Amount
+        <input name="amount" type="number" min="0.01" step="0.01" placeholder="1000" required>
+      </label>
+      <label class="checkbox-label">
+        <input name="logTransaction" type="checkbox" checked>
+        <span>Also record in Daily log (tracks cash outflow/inflow)</span>
+      </label>
+      <button class="primary save-salary" type="submit">Update goal</button>
+    </form>
+  </dialog>
+
+  <!-- Currency Dialog -->
+  <dialog id="currency-dialog">
+    <form id="currency-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">DISPLAY SETTINGS</p>
+      <h2>Currency</h2>
+      <p class="hint">Changes the display currency symbol and formatting. Existing numbers are not converted.</p>
+      <label>Choose currency
+        <select name="currency">
+          <option value="PHP">PHP ₱</option>
+          <option value="USD">USD $</option>
+          <option value="SGD">SGD $</option>
+          <option value="EUR">EUR €</option>
+          <option value="GBP">GBP £</option>
+          <option value="JPY">JPY ¥</option>
+          <option value="AUD">AUD $</option>
+          <option value="CAD">CAD $</option>
+          <option value="MYR">MYR RM</option>
+          <option value="IDR">IDR Rp</option>
+          <option value="INR">INR ₹</option>
+          <option value="KRW">KRW ₩</option>
+        </select>
+      </label>
+      <button class="primary save-salary" type="submit">Save</button>
+    </form>
+  </dialog>
+
+  <!-- Export / Backup Dialog -->
+  <dialog id="backup-dialog">
+    <form id="backup-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">DATA &amp; BACKUP</p>
+      <h2>Export or restore</h2>
+      <p class="hint">All data stays on your device. Export a backup before clearing browser storage or moving devices.</p>
+      <div class="backup-actions">
+        <button type="button" class="secondary backup-btn" id="export-csv-btn">
+          <strong>Export CSV spreadsheet</strong>
+          <small>Download paydays, bills, and daily logs for Excel or Sheets.</small>
+        </button>
+        <button type="button" class="secondary backup-btn" id="export-json-btn">
+          <strong>Download JSON backup</strong>
+          <small>Full snapshot including goals and unpaid bill states.</small>
+        </button>
+        <label class="secondary backup-btn file-upload-btn">
+          <strong>Restore from JSON backup</strong>
+          <small>Import a previously exported .json file.</small>
+          <input type="file" id="import-json-input" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <div class="danger-zone">
+        <button type="button" class="danger-link" id="clear-all-btn">Clear all saved data</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
