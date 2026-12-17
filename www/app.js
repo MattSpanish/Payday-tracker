@@ -1,5 +1,122 @@
 const STORAGE_KEY = 'stash-savings-v1';
 
+const DEFAULT_THEME = { color: '#28614d', dark: false };
+
+const THEME_PRESETS = [
+  { name: 'Sage', color: '#28614d' },
+  { name: 'Ocean', color: '#245c8a' },
+  { name: 'Indigo', color: '#4b4ca6' },
+  { name: 'Plum', color: '#7a3b69' },
+  { name: 'Terracotta', color: '#a64d38' },
+  { name: 'Amber', color: '#9a6318' },
+  { name: 'Teal', color: '#1d6f6a' },
+  { name: 'Charcoal', color: '#394240' }
+];
+
+function normalizeHex(hex) {
+  if (typeof hex !== 'string') return DEFAULT_THEME.color;
+  const clean = hex.trim();
+  return /^#[0-9a-f]{6}$/i.test(clean) ? clean.toLowerCase() : DEFAULT_THEME.color;
+}
+
+function hexToRgb(hex) {
+  const clean = normalizeHex(hex).slice(1);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+
+function mixHex(hex1, hex2, t) {
+  const a = hexToRgb(hex1);
+  const b = hexToRgb(hex2);
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+  const r = clamp(a.r + (b.r - a.r) * t).toString(16).padStart(2, '0');
+  const g = clamp(a.g + (b.g - a.g) * t).toString(16).padStart(2, '0');
+  const bl = clamp(a.b + (b.b - a.b) * t).toString(16).padStart(2, '0');
+  return `#${r}${g}${bl}`;
+}
+
+function luminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const toLinear = c => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function applyTheme(themeConfig) {
+  const color = normalizeHex(themeConfig?.color);
+  const dark = Boolean(themeConfig?.dark);
+  const root = document.documentElement.style;
+
+  const effectiveAccent = dark && luminance(color) < 0.12 ? mixHex(color, '#ffffff', 0.25) : color;
+  const accentFg = luminance(effectiveAccent) > 0.42 ? '#17201b' : '#ffffff';
+
+  const vars = dark
+    ? {
+        '--bg': mixHex('#111413', color, 0.07),
+        '--surface': mixHex('#191e1c', color, 0.08),
+        '--surface-alt': mixHex('#212825', color, 0.10),
+        '--surface-hover': mixHex('#29322e', color, 0.14),
+        '--surface-glass': 'rgba(20, 26, 23, 0.65)',
+        '--sage': mixHex('#1a201d', color, 0.20),
+        '--sage-border': mixHex('#262f2b', color, 0.32),
+        '--green': effectiveAccent,
+        '--accent-fg': accentFg,
+        '--green-soft': mixHex('#1c2420', color, 0.32),
+        '--green-text': mixHex(color, '#ffffff', 0.55),
+        '--text': '#edf2ee',
+        '--text-soft': '#bcc7c0',
+        '--italic-accent': mixHex(color, '#ffffff', 0.45),
+        '--muted': '#919d96',
+        '--line': mixHex('#28302c', color, 0.14),
+        '--input-bg': mixHex('#141917', color, 0.08),
+        '--input-border': mixHex('#313b36', color, 0.18),
+        '--track-bg': mixHex('#252d29', color, 0.16),
+        '--alloc-spent': mixHex('#6f7e76', color, 0.25),
+        '--alloc-left': mixHex(color, '#ffffff', 0.35),
+        '--danger': '#e07b6f',
+        '--danger-bg': '#38201e',
+        '--warning-bg': '#35291a',
+        '--warning-text': '#ebb06c'
+      }
+    : {
+        '--bg': mixHex('#f9faf9', color, 0.05),
+        '--surface': '#ffffff',
+        '--surface-alt': mixHex('#f5f6f5', color, 0.06),
+        '--surface-hover': mixHex('#eff1ef', color, 0.09),
+        '--surface-glass': 'rgba(255, 255, 255, 0.76)',
+        '--sage': mixHex('#ffffff', color, 0.12),
+        '--sage-border': mixHex('#ffffff', color, 0.24),
+        '--green': effectiveAccent,
+        '--accent-fg': accentFg,
+        '--green-soft': mixHex('#ffffff', color, 0.20),
+        '--green-text': luminance(color) > 0.42 ? mixHex(color, '#141a16', 0.45) : mixHex(color, '#141a16', 0.15),
+        '--text': mixHex('#1d2420', color, 0.10),
+        '--text-soft': mixHex('#49544e', color, 0.12),
+        '--italic-accent': mixHex('#6f7b74', color, 0.30),
+        '--muted': mixHex('#76807a', color, 0.08),
+        '--line': mixHex('#e8ebe8', color, 0.10),
+        '--input-bg': '#ffffff',
+        '--input-border': mixHex('#dfe3df', color, 0.12),
+        '--track-bg': mixHex('#eaeeea', color, 0.12),
+        '--alloc-spent': mixHex('#55635c', color, 0.22),
+        '--alloc-left': mixHex('#ffffff', color, 0.42),
+        '--danger': '#a45146',
+        '--danger-bg': '#fae8e5',
+        '--warning-bg': '#fbf1e4',
+        '--warning-text': '#93591f'
+      };
+
+  Object.entries(vars).forEach(([k, v]) => root.setProperty(k, v));
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', vars['--bg']);
+}
+
 const CATEGORIES = [
   { id: 'Bills & Utilities', color: '#4a7c9b' },
   { id: 'Food & Groceries', color: '#c47f2c' },
@@ -59,12 +176,17 @@ function categoryColor(name) {
 function normalizeState(raw) {
   const base = {
     currency: 'PHP',
+    theme: { ...DEFAULT_THEME },
     paydays: [],
     quickExpenses: [],
     goals: []
   };
   const parsed = raw && typeof raw === 'object' ? raw : {};
   const currency = typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : base.currency;
+  const theme = {
+    color: normalizeHex(parsed.theme?.color),
+    dark: Boolean(parsed.theme?.dark)
+  };
 
   const paydays = Array.isArray(parsed.paydays)
     ? parsed.paydays.map(p => {
@@ -113,7 +235,7 @@ function normalizeState(raw) {
       }))
     : [];
 
-  return { currency, paydays, quickExpenses, goals };
+  return { currency, theme, paydays, quickExpenses, goals };
 }
 
 let state;
@@ -351,10 +473,10 @@ function renderSummary() {
           <div class="alloc-seg-left" style="width:${leftPct.toFixed(1)}%"></div>
         </div>
         <div class="allocation-legend">
-          <span class="legend-item"><i class="legend-dot" style="background:#537162"></i>Spent (${money(nonSavingsSpent)})</span>
+          <span class="legend-item"><i class="legend-dot" style="background:var(--alloc-spent)"></i>Spent (${money(nonSavingsSpent)})</span>
           ${unpaidTotal > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:#d19655"></i>Unpaid (${money(unpaidTotal)})</span>` : ''}
-          ${savedInPeriod > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:#28614d"></i>Saved (${money(savedInPeriod)})</span>` : ''}
-          ${netLeft > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:#9ac39f"></i>Unallocated (${money(netLeft)})</span>` : ''}
+          ${savedInPeriod > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:var(--green)"></i>Saved (${money(savedInPeriod)})</span>` : ''}
+          ${netLeft > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:var(--alloc-left)"></i>Unallocated (${money(netLeft)})</span>` : ''}
         </div>
       </div>`
         : ''
@@ -607,7 +729,7 @@ function renderDailyTab() {
             <div class="daily-tx-title">${escapeHtml(tx.name)}</div>
             <div class="daily-tx-meta">
               <span class="expense-cat-tag"><i class="cat-dot" style="background:${
-                tx.type === 'income' ? '#28614d' : categoryColor(tx.category)
+                tx.type === 'income' ? 'var(--green)' : categoryColor(tx.category)
               }"></i>${escapeHtml(tx.type === 'income' ? 'Extra Income' : tx.category)}</span>
               ${tx.note ? `<span>· ${escapeHtml(tx.note)}</span>` : ''}
             </div>
@@ -730,7 +852,7 @@ function renderBreakdownTab() {
           .join('')}
       </div>
       <div class="allocation-legend" style="margin-top:10px">
-        <span class="legend-item"><i class="legend-dot" style="background:#28614d"></i>Money in</span>
+        <span class="legend-item"><i class="legend-dot" style="background:var(--green)"></i>Money in</span>
         <span class="legend-item"><i class="legend-dot" style="background:#c7836c"></i>Money out</span>
       </div>`
     : '<p class="hint" style="margin:0">Add paydays or daily logs to see monthly trends.</p>';
@@ -753,7 +875,7 @@ function renderBreakdownTab() {
         <label class="unpaid-item">
           <span style="display:flex;align-items:center;gap:8px;min-width:0">
             <input type="checkbox" class="expense-check" data-quick-pay="${escapeHtml(payday.id)}:${escapeHtml(expense.id)}">
-            <span><strong>${escapeHtml(expense.name)}</strong> · <small style="color:#7d887f">${escapeHtml(payday.title || formatShortDate(payday.date))}</small></span>
+            <span><strong>${escapeHtml(expense.name)}</strong> · <small style="color:var(--muted)">${escapeHtml(payday.title || formatShortDate(payday.date))}</small></span>
           </span>
           <strong>${money(expense.amount)}</strong>
         </label>`
@@ -863,6 +985,7 @@ function renderTabs() {
 }
 
 function render() {
+  applyTheme(state.theme);
   document.querySelector('#currency-button').textContent =
     CURRENCY_LABELS[state.currency] || state.currency;
   renderPeriodControls();
@@ -919,7 +1042,7 @@ function updateFormTotal() {
   const left = salaryVal - total;
   document.querySelector('#form-total').innerHTML = `
     <span>Total planned: <strong>${money(total)}</strong></span>
-    <span>Left: <strong style="color:${left < 0 ? '#a45146' : '#28614d'}">${money(left)}</strong></span>
+    <span>Left: <strong style="color:${left < 0 ? 'var(--danger)' : 'var(--green-text)'}">${money(left)}</strong></span>
   `;
 }
 
@@ -1406,10 +1529,95 @@ document.querySelector('#import-json-input').onchange = async event => {
 
 document.querySelector('#clear-all-btn').onclick = () => {
   if (confirm('Delete ALL paydays, daily logs, and savings goals on this device?')) {
-    state = normalizeState({ currency: state.currency });
+    state = normalizeState({ currency: state.currency, theme: state.theme });
     backupDialog.close();
     save();
   }
+};
+
+// ---------- Theme Customizer Dialog ----------
+const themeDialog = document.querySelector('#theme-dialog');
+const themeForm = document.querySelector('#theme-form');
+const themePresetsEl = document.querySelector('#theme-presets');
+const themeColorPicker = document.querySelector('#theme-color-picker');
+const themeColorHex = document.querySelector('#theme-color-hex');
+
+function renderThemePresets() {
+  const currentColor = normalizeHex(state.theme?.color);
+  themePresetsEl.innerHTML = THEME_PRESETS.map(
+    p => `
+      <button type="button" class="theme-preset-btn ${currentColor === p.color ? 'active' : ''}" data-preset-color="${p.color}">
+        <span class="theme-preset-circle" style="background:${p.color}"></span>
+        <span>${escapeHtml(p.name)}</span>
+      </button>`
+  ).join('');
+
+  themePresetsEl.querySelectorAll('[data-preset-color]').forEach(btn => {
+    btn.onclick = () => {
+      const color = btn.dataset.presetColor;
+      state.theme.color = color;
+      themeColorPicker.value = color;
+      themeColorHex.value = color;
+      applyTheme(state.theme);
+      renderThemePresets();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    };
+  });
+}
+
+document.querySelector('#theme-button').onclick = () => {
+  const color = normalizeHex(state.theme?.color);
+  themeColorPicker.value = color;
+  themeColorHex.value = color;
+  themeForm.elements.themeMode.value = state.theme?.dark ? 'dark' : 'light';
+  renderThemePresets();
+  themeDialog.showModal();
+};
+
+themeColorPicker.oninput = () => {
+  const color = normalizeHex(themeColorPicker.value);
+  state.theme.color = color;
+  themeColorHex.value = color;
+  applyTheme(state.theme);
+  renderThemePresets();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+};
+
+themeColorHex.oninput = () => {
+  const raw = themeColorHex.value.trim();
+  const withHash = raw.startsWith('#') ? raw : `#${raw}`;
+  if (/^#[0-9a-f]{6}$/i.test(withHash)) {
+    const color = withHash.toLowerCase();
+    state.theme.color = color;
+    themeColorPicker.value = color;
+    applyTheme(state.theme);
+    renderThemePresets();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+};
+
+themeForm.querySelectorAll('[name="themeMode"]').forEach(radio => {
+  radio.onchange = () => {
+    state.theme.dark = radio.value === 'dark';
+    applyTheme(state.theme);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  };
+});
+
+document.querySelector('#reset-theme-btn').onclick = () => {
+  state.theme = { ...DEFAULT_THEME };
+  themeColorPicker.value = DEFAULT_THEME.color;
+  themeColorHex.value = DEFAULT_THEME.color;
+  themeForm.elements.themeMode.value = 'light';
+  applyTheme(state.theme);
+  renderThemePresets();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+};
+
+themeForm.onsubmit = event => {
+  event.preventDefault();
+  themeDialog.close();
+  save();
 };
 
 // ---------- Navigation & Filter Listeners ----------

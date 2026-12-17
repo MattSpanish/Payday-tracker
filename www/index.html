@@ -21,6 +21,7 @@
       <a class="brand" href="#"><span class="brand-icon">P</span> payday</a>
       <div class="topbar-actions">
         <button class="icon-pill-button install-pill" id="install-button" type="button" hidden>Install app</button>
+        <button class="icon-pill-button theme-button" id="theme-button" type="button" title="Customize app color"><span class="theme-swatch-dot" id="theme-dot"></span> Theme</button>
         <button class="icon-pill-button" id="backup-button" type="button" title="Backup & Export">Export / Backup</button>
         <button class="currency-button" id="currency-button" type="button">PHP ₱</button>
       </div>
@@ -286,6 +287,45 @@
         <span>Also record in Daily log (tracks cash outflow/inflow)</span>
       </label>
       <button class="primary save-salary" type="submit">Update goal</button>
+    </form>
+  </dialog>
+
+  <!-- Theme / Color Customizer Dialog -->
+  <dialog id="theme-dialog">
+    <form id="theme-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow">APPEARANCE</p>
+      <h2>App color &amp; theme</h2>
+      <p class="hint">Pick a preset or choose any custom color for the entire app.</p>
+
+      <div class="theme-section-label">Color presets</div>
+      <div class="theme-presets" id="theme-presets"></div>
+
+      <div class="form-row-2" style="margin-top:14px">
+        <label>Custom color
+          <div class="color-picker-row">
+            <input type="color" id="theme-color-picker" value="#28614d" aria-label="Pick custom color">
+            <input type="text" id="theme-color-hex" maxlength="7" value="#28614d" placeholder="#28614d" aria-label="Hex color code">
+          </div>
+        </label>
+        <label>Brightness mode
+          <div class="type-toggle" style="margin-top:5px;margin-bottom:0">
+            <label class="type-option">
+              <input type="radio" name="themeMode" value="light" checked>
+              <span>Light</span>
+            </label>
+            <label class="type-option">
+              <input type="radio" name="themeMode" value="dark">
+              <span>Dark</span>
+            </label>
+          </div>
+        </label>
+      </div>
+
+      <div class="theme-actions-row">
+        <button type="button" class="secondary" id="reset-theme-btn">Reset default</button>
+        <button type="submit" class="primary">Done</button>
+      </div>
     </form>
   </dialog>
 
