@@ -32,20 +32,34 @@
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  overflow-x: hidden;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   transition: background 0.2s ease, color 0.2s ease;
 }
 
+button,
+input,
+select,
+a {
+  touch-action: manipulation;
+}
+
 .app {
   max-width: 820px;
   margin: 0 auto;
-  padding: 24px 26px 40px;
+  padding: max(24px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
 }
 
 .topbar {
@@ -436,6 +450,12 @@ body {
   border-bottom: 1px solid var(--line);
   margin-bottom: 18px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
@@ -1141,13 +1161,24 @@ dialog h2 {
 
 .close {
   position: absolute;
-  right: 16px;
-  top: 13px;
+  right: 12px;
+  top: 10px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
   border: 0;
-  background: none;
+  border-radius: 9px;
+  background: transparent;
   color: var(--muted);
   font-size: 24px;
+  line-height: 1;
   cursor: pointer;
+}
+
+.close:hover {
+  background: var(--surface-alt);
+  color: var(--text);
 }
 
 dialog form > label,
@@ -1394,6 +1425,124 @@ select {
   text-decoration: underline;
 }
 
+/* Bank Accounts */
+.accounts-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.account-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.account-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.account-balance {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--green-text);
+  letter-spacing: -0.5px;
+}
+
+.account-balance.negative {
+  color: var(--danger);
+}
+
+.account-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.account-meta .owed {
+  color: var(--warning-text);
+  font-weight: 700;
+}
+
+.account-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.putback-section {
+  margin-top: 14px;
+}
+
+.putback-card {
+  background: var(--warning-bg);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 14px 16px;
+}
+
+.putback-card h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--warning-text);
+}
+
+.putback-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  margin-top: 7px;
+  font-size: 11px;
+}
+
+.putback-item small {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.status-badge.owed {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.status-badge.returned {
+  background: var(--green-soft);
+  color: var(--green-text);
+}
+
+.type-toggle.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 /* Theme Customizer */
 .theme-section-label {
   font-size: 10px;
@@ -1509,12 +1658,27 @@ select {
 
   .payday-list,
   .breakdown-grid,
+  .accounts-list,
   .goals-list {
     grid-template-columns: 1fr;
   }
 
   .daily-summary-strip {
     grid-template-columns: 1fr;
+  }
+
+  .quick-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .quick-actions .primary,
+  .quick-actions .secondary-action {
+    width: 100%;
+    text-align: center;
+    padding: 11px 10px;
+    min-height: 42px;
   }
 
   .expense-input-row {
@@ -1530,21 +1694,60 @@ select {
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .app {
-    padding: 16px 15px 30px;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+
+  .topbar {
+    gap: 10px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .currency-button,
+  .icon-pill-button {
+    min-height: 36px;
+    padding: 7px 10px;
   }
 
   .intro {
-    padding-top: 26px;
+    padding: 20px 0 16px;
   }
 
   .intro h1 {
-    font-size: 33px;
+    font-size: 30px;
+    letter-spacing: -1.1px;
+  }
+
+  .overview-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .period-pills {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+
+  .period-pill {
+    text-align: center;
+    padding: 8px 6px;
+    min-height: 36px;
+  }
+
+  .month-select {
+    width: 100%;
+    min-height: 40px;
   }
 
   .latest {
-    padding: 16px;
+    padding: 15px;
+    border-radius: 14px;
   }
 
   .summary-top {
@@ -1553,6 +1756,92 @@ select {
 
   .summary-hero-balance {
     text-align: left;
+  }
+
+  .summary-hero-balance strong {
+    font-size: 22px;
+  }
+
+  .cash-note {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tab {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .panel-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .toolbar-filters {
+    width: 100%;
+  }
+
+  .toolbar-filters .search-input,
+  .toolbar-filters .compact-select {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .toolbar-filters .secondary,
+  .toolbar-filters .primary {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+
+  .account-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .account-actions .secondary {
+    width: 100%;
+    padding: 9px 6px;
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .putback-item {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+
+  .putback-item > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .goal-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .mini-btn {
+    min-width: 30px;
+    min-height: 30px;
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .expense-check {
+    width: 20px;
+    height: 20px;
+  }
+
+  .expense-heading {
+    flex-wrap: wrap;
   }
 
   .form-row-2 {
@@ -1568,7 +1857,45 @@ select {
     align-items: flex-start;
   }
 
-  .search-input {
-    width: 100%;
+  dialog {
+    width: calc(100% - 16px);
+    max-height: 90dvh;
+    border-radius: 14px;
+  }
+
+  dialog form {
+    padding: 20px 16px;
+  }
+
+  dialog h2 {
+    font-size: 19px;
+    padding-right: 32px;
+  }
+
+  /* Prevent mobile browser auto-zoom on form inputs */
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  input[type="search"],
+  input:not([type]),
+  select {
+    font-size: 16px;
+    min-height: 42px;
+  }
+
+  .expense-input-row input,
+  .expense-input-row select {
+    font-size: 14px;
+    height: 40px;
+  }
+
+  .type-toggle.three .type-option span {
+    padding: 9px 4px;
+    font-size: 11px;
+  }
+
+  .daily-tx-row {
+    padding: 11px 12px;
+    gap: 8px;
   }
 }

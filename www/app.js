@@ -235,7 +235,35 @@ function normalizeState(raw) {
       }))
     : [];
 
-  return { currency, theme, paydays, quickExpenses, goals };
+  const accounts = Array.isArray(parsed.accounts)
+    ? parsed.accounts.map(a => ({
+        id: a.id || newId(),
+        name: String(a.name || '').trim() || 'Bank account',
+        startBalance: Number(a.startBalance) || 0
+      }))
+    : [];
+
+  const accountIds = new Set(accounts.map(a => a.id));
+  const bankTx = Array.isArray(parsed.bankTx)
+    ? parsed.bankTx
+        .filter(t => accountIds.has(t.accountId))
+        .map(t => ({
+          id: t.id || newId(),
+          accountId: t.accountId,
+          type: ['withdraw', 'purchase', 'deposit'].includes(t.type) ? t.type : 'withdraw',
+          date: typeof t.date === 'string' && t.date ? t.date : todayYMD(),
+          name: String(t.name || '').trim() || 'Transaction',
+          amount: Math.max(0, Number(t.amount) || 0),
+          note: typeof t.note === 'string' ? t.note : '',
+          category: CATEGORIES.some(c => c.id === t.category) ? t.category : 'Other',
+          putBack: Boolean(t.putBack),
+          returnedAmount: Math.max(0, Number(t.returnedAmount) || 0),
+          returnFor: typeof t.returnFor === 'string' ? t.returnFor : '',
+          expenseId: typeof t.expenseId === 'string' ? t.expenseId : ''
+        }))
+    : [];
+
+  return { currency, theme, paydays, quickExpenses, goals, accounts, bankTx };
 }
 
 let state;
@@ -332,6 +360,7 @@ function populateCategorySelects() {
   ).join('');
   document.querySelector('#payday-expense-category').innerHTML = categoryOptions;
   document.querySelector('#quick-tx-category').innerHTML = categoryOptions;
+  document.querySelector('#bank-tx-category').innerHTML = categoryOptions;
   document.querySelector('#daily-category-filter').innerHTML =
     `<option value="all">All categories</option>${categoryOptions}`;
 }
@@ -479,6 +508,15 @@ function renderSummary() {
           ${netLeft > 0 ? `<span class="legend-item"><i class="legend-dot" style="background:var(--alloc-left)"></i>Unallocated (${money(netLeft)})</span>` : ''}
         </div>
       </div>`
+        : ''
+    }
+
+    ${
+      state.accounts.length
+        ? `<div class="cash-note">
+             <span>Total in bank accounts${totalOwedBack() > 0 ? ` · ${money(totalOwedBack())} to put back` : ''}:</span>
+             <strong>${money(totalBankBalance())}</strong>
+           </div>`
         : ''
     }
 
@@ -992,10 +1030,453 @@ function render() {
   renderSummary();
   renderTabs();
   renderPaydaysTab();
+  renderBankTab();
   renderDailyTab();
   renderBreakdownTab();
   renderGoalsTab();
 }
+
+// ---------- Bank Accounts ----------
+const BANK_TYPE_LABELS = { withdraw: 'Withdraw', purchase: 'Online purchase', deposit: 'Deposit' };
+
+function accountNet(accountId) {
+  return state.bankTx
+    .filter(t => t.accountId === accountId)
+    .reduce((sum, t) => sum + (t.type === 'deposit' ? t.amount : -t.amount), 0);
+}
+
+function accountBalance(account) {
+  return account.startBalance + accountNet(account.id);
+}
+
+function totalBankBalance() {
+  return state.accounts.reduce((sum, a) => sum + accountBalance(a), 0);
+}
+
+function owedRemaining(tx) {
+  return tx.putBack && tx.type !== 'deposit' ? Math.max(0, tx.amount - tx.returnedAmount) : 0;
+}
+
+function totalOwedBack(accountId = null) {
+  return state.bankTx
+    .filter(t => !accountId || t.accountId === accountId)
+    .reduce((sum, t) => sum + owedRemaining(t), 0);
+}
+
+function accountName(accountId) {
+  return state.accounts.find(a => a.id === accountId)?.name || 'Account';
+}
+
+function putBackMoney(txId) {
+  const tx = state.bankTx.find(t => t.id === txId);
+  if (!tx) return;
+  const remaining = owedRemaining(tx);
+  if (remaining <= 0) return;
+  const input = prompt(
+    `How much are you putting back into ${accountName(tx.accountId)} for "${tx.name}"?`,
+    String(Math.round(remaining * 100) / 100)
+  );
+  if (input === null) return;
+  const amount = Math.min(remaining, Number(input));
+  if (!(amount > 0)) {
+    alert('Please enter an amount greater than zero.');
+    return;
+  }
+  tx.returnedAmount = Math.round((tx.returnedAmount + amount) * 100) / 100;
+  state.bankTx.push({
+    id: newId(),
+    accountId: tx.accountId,
+    type: 'deposit',
+    date: todayYMD(),
+    name: `Put back: ${tx.name}`,
+    amount,
+    note: '',
+    category: 'Other',
+    putBack: false,
+    returnedAmount: 0,
+    returnFor: tx.id,
+    expenseId: ''
+  });
+  save();
+}
+
+function deleteBankTx(txId) {
+  const tx = state.bankTx.find(t => t.id === txId);
+  if (!tx) return;
+  const linkedReturns = state.bankTx.filter(t => t.returnFor === tx.id);
+  const message = linkedReturns.length
+    ? 'Delete this transaction and its put-back deposits?'
+    : 'Delete this bank transaction?';
+  if (!confirm(message)) return;
+
+  if (tx.returnFor) {
+    const original = state.bankTx.find(t => t.id === tx.returnFor);
+    if (original) original.returnedAmount = Math.max(0, original.returnedAmount - tx.amount);
+  }
+  if (tx.expenseId) {
+    state.quickExpenses = state.quickExpenses.filter(e => e.id !== tx.expenseId);
+  }
+  const removeIds = new Set([tx.id, ...linkedReturns.map(t => t.id)]);
+  state.bankTx = state.bankTx.filter(t => !removeIds.has(t.id));
+  save();
+}
+
+function renderBankTab() {
+  document.querySelector('#count-bank').textContent = state.accounts.length;
+
+  const total = totalBankBalance();
+  const owed = totalOwedBack();
+  document.querySelector('#bank-summary-strip').innerHTML = `
+    <div class="mini-stat in"><span>Total in banks</span><strong>${money(total)}</strong></div>
+    <div class="mini-stat ${owed > 0 ? 'out' : ''}"><span>To put back</span><strong>${money(owed)}</strong></div>
+    <div class="mini-stat"><span>Balance once put back</span><strong>${money(total + owed)}</strong></div>
+  `;
+
+  const list = document.querySelector('#accounts-list');
+  if (!state.accounts.length) {
+    list.innerHTML =
+      '<div class="empty-state">No bank accounts yet. Tap “Add account” and enter your current balance (e.g. BDO, BPI, GCash, Maya).</div>';
+  } else {
+    list.innerHTML = state.accounts
+      .map(account => {
+        const balance = accountBalance(account);
+        const accountOwed = totalOwedBack(account.id);
+        const txCount = state.bankTx.filter(t => t.accountId === account.id).length;
+        return `
+          <article class="account-card">
+            <div class="account-card-head">
+              <div>
+                <p class="eyebrow">BANK ACCOUNT</p>
+                <h3>${escapeHtml(account.name)}</h3>
+              </div>
+              <div class="card-actions">
+                <button class="icon-btn" data-edit-account="${escapeHtml(account.id)}" title="Edit account" aria-label="Edit account">✎</button>
+                <button class="icon-btn danger" data-del-account="${escapeHtml(account.id)}" title="Delete account" aria-label="Delete account">×</button>
+              </div>
+            </div>
+            <div class="account-balance ${balance < 0 ? 'negative' : ''}">${money(balance)}</div>
+            <div class="account-meta">
+              <span>${txCount} ${txCount === 1 ? 'transaction' : 'transactions'}</span>
+              ${accountOwed > 0 ? `<span class="owed">${money(accountOwed)} to put back</span>` : '<span>Nothing to put back</span>'}
+            </div>
+            <div class="account-actions">
+              <button type="button" class="secondary" data-account-tx="${escapeHtml(account.id)}:withdraw">− Withdraw</button>
+              <button type="button" class="secondary" data-account-tx="${escapeHtml(account.id)}:purchase">− Purchase</button>
+              <button type="button" class="secondary" data-account-tx="${escapeHtml(account.id)}:deposit">＋ Deposit</button>
+            </div>
+          </article>`;
+      })
+      .join('');
+  }
+
+  // Money that needs to be put back
+  const owedItems = state.bankTx
+    .filter(t => owedRemaining(t) > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  document.querySelector('#putback-section').innerHTML = owedItems.length
+    ? `<div class="putback-card">
+        <h3>Needs to be put back (${money(owed)})</h3>
+        ${owedItems
+          .map(
+            t => `
+          <div class="putback-item">
+            <div>
+              <strong>${escapeHtml(t.name)}</strong>
+              <small>${escapeHtml(BANK_TYPE_LABELS[t.type])} · ${escapeHtml(accountName(t.accountId))} · ${escapeHtml(formatShortDate(t.date))}${
+                t.returnedAmount > 0 ? ` · ${money(t.returnedAmount)} of ${money(t.amount)} returned` : ''
+              }</small>
+            </div>
+            <strong>${money(owedRemaining(t))}</strong>
+            <button type="button" class="primary" style="padding:7px 10px;font-size:10px" data-put-back="${escapeHtml(t.id)}">Put back</button>
+          </div>`
+          )
+          .join('')}
+      </div>`
+    : '';
+
+  // Account filter
+  const filterSelect = document.querySelector('#bank-account-filter');
+  const previous = filterSelect.value || 'all';
+  filterSelect.innerHTML =
+    '<option value="all">All accounts</option>' +
+    state.accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+  filterSelect.value = state.accounts.some(a => a.id === previous) ? previous : 'all';
+
+  const txList = document.querySelector('#bank-tx-list');
+  const filtered = state.bankTx
+    .filter(t => filterSelect.value === 'all' || t.accountId === filterSelect.value)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  if (!filtered.length) {
+    txList.innerHTML = `<div class="empty-state">${
+      state.accounts.length
+        ? 'No bank transactions yet. Withdrawals and online purchases will deduct from your balance.'
+        : 'Add a bank account first to start tracking withdrawals and purchases.'
+    }</div>`;
+  } else {
+    const grouped = new Map();
+    filtered.forEach(t => {
+      if (!grouped.has(t.date)) grouped.set(t.date, []);
+      grouped.get(t.date).push(t);
+    });
+    txList.innerHTML = [...grouped.entries()]
+      .map(([dateStr, items]) => {
+        const dayNet = items.reduce((s, t) => s + (t.type === 'deposit' ? t.amount : -t.amount), 0);
+        return `
+          <div class="daily-day-group">
+            <div class="daily-day-head">
+              <span>${escapeHtml(formatShortDate(dateStr))}</span>
+              <span>${dayNet >= 0 ? '+' : ''}${money(dayNet)}</span>
+            </div>
+            ${items
+              .map(t => {
+                const isIn = t.type === 'deposit';
+                const remaining = owedRemaining(t);
+                const badge = t.putBack && !isIn
+                  ? remaining > 0
+                    ? `<span class="status-badge owed">To put back ${money(remaining)}</span>`
+                    : '<span class="status-badge returned">Put back ✓</span>'
+                  : '';
+                return `
+                  <div class="daily-tx-row">
+                    <div>
+                      <div class="daily-tx-title">${escapeHtml(t.name)}</div>
+                      <div class="daily-tx-meta">
+                        <span>${escapeHtml(BANK_TYPE_LABELS[t.type])} · ${escapeHtml(accountName(t.accountId))}</span>
+                        ${badge}
+                        ${t.note ? `<span>· ${escapeHtml(t.note)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="tx-amount ${isIn ? 'income' : 'expense'}">${isIn ? '+' : '−'}${money(t.amount)}</div>
+                    <div class="expense-row-actions">
+                      ${t.returnFor ? '' : `<button type="button" class="mini-btn" data-edit-bank-tx="${escapeHtml(t.id)}" aria-label="Edit transaction">✎</button>`}
+                      <button type="button" class="mini-btn danger" data-del-bank-tx="${escapeHtml(t.id)}" aria-label="Delete transaction">×</button>
+                    </div>
+                  </div>`;
+              })
+              .join('')}
+          </div>`;
+      })
+      .join('');
+  }
+
+  const panel = document.querySelector('#tab-bank');
+  panel.querySelectorAll('[data-edit-account]').forEach(btn => {
+    btn.onclick = () => openAccountDialog(btn.dataset.editAccount);
+  });
+  panel.querySelectorAll('[data-del-account]').forEach(btn => {
+    btn.onclick = () => {
+      if (confirm('Delete this account and all of its bank transactions?')) {
+        const id = btn.dataset.delAccount;
+        const linkedExpenseIds = new Set(
+          state.bankTx.filter(t => t.accountId === id && t.expenseId).map(t => t.expenseId)
+        );
+        state.quickExpenses = state.quickExpenses.filter(e => !linkedExpenseIds.has(e.id));
+        state.bankTx = state.bankTx.filter(t => t.accountId !== id);
+        state.accounts = state.accounts.filter(a => a.id !== id);
+        save();
+      }
+    };
+  });
+  panel.querySelectorAll('[data-account-tx]').forEach(btn => {
+    btn.onclick = () => {
+      const [accountId, type] = btn.dataset.accountTx.split(':');
+      openBankTxDialog(null, { accountId, type });
+    };
+  });
+  panel.querySelectorAll('[data-put-back]').forEach(btn => {
+    btn.onclick = () => putBackMoney(btn.dataset.putBack);
+  });
+  panel.querySelectorAll('[data-edit-bank-tx]').forEach(btn => {
+    btn.onclick = () => openBankTxDialog(btn.dataset.editBankTx);
+  });
+  panel.querySelectorAll('[data-del-bank-tx]').forEach(btn => {
+    btn.onclick = () => deleteBankTx(btn.dataset.delBankTx);
+  });
+}
+
+// ---------- Bank Account Dialog ----------
+const accountDialog = document.querySelector('#account-dialog');
+const accountForm = document.querySelector('#account-form');
+let editingAccountId = null;
+
+function openAccountDialog(accountId = null) {
+  editingAccountId = accountId;
+  accountForm.reset();
+  const existing = accountId ? state.accounts.find(a => a.id === accountId) : null;
+  if (existing) {
+    document.querySelector('#account-dialog-eyebrow').textContent = 'EDIT ACCOUNT';
+    document.querySelector('#account-dialog-title').textContent = 'Update account';
+    document.querySelector('#account-balance-hint').textContent =
+      'Adjust this if your real bank balance is different (e.g. interest or fees).';
+    accountForm.elements.name.value = existing.name;
+    accountForm.elements.balance.value = Math.round(accountBalance(existing) * 100) / 100;
+  } else {
+    document.querySelector('#account-dialog-eyebrow').textContent = 'BANK ACCOUNT';
+    document.querySelector('#account-dialog-title').textContent = 'Add an account';
+    document.querySelector('#account-balance-hint').textContent =
+      'Enter how much is in this account right now.';
+  }
+  accountDialog.showModal();
+}
+
+accountForm.onsubmit = event => {
+  event.preventDefault();
+  const form = new FormData(accountForm);
+  const name = String(form.get('name')).trim();
+  const currentBalance = Number(form.get('balance')) || 0;
+
+  if (editingAccountId) {
+    const account = state.accounts.find(a => a.id === editingAccountId);
+    if (account) {
+      account.name = name;
+      account.startBalance = currentBalance - accountNet(account.id);
+    }
+  } else {
+    state.accounts.push({ id: newId(), name, startBalance: currentBalance });
+    uiState.activeTab = 'bank';
+  }
+  accountDialog.close();
+  save();
+};
+
+document.querySelector('#add-account-btn').onclick = () => openAccountDialog();
+
+// ---------- Bank Transaction Dialog ----------
+const bankTxDialog = document.querySelector('#bank-tx-dialog');
+const bankTxForm = document.querySelector('#bank-tx-form');
+let editingBankTxId = null;
+
+function syncBankTxFields() {
+  const type = bankTxForm.elements.bankType.value;
+  const isDeposit = type === 'deposit';
+  document.querySelector('#bank-deduct-options').style.display = isDeposit ? 'none' : '';
+  document.querySelector('#bank-category-wrap').style.display =
+    !isDeposit && bankTxForm.elements.logExpense.checked ? '' : 'none';
+
+  const account = state.accounts.find(a => a.id === bankTxForm.elements.accountId.value);
+  const hint = document.querySelector('#bank-tx-balance-hint');
+  if (account) {
+    let balance = accountBalance(account);
+    if (editingBankTxId) {
+      const existing = state.bankTx.find(t => t.id === editingBankTxId);
+      if (existing && existing.accountId === account.id) {
+        balance -= existing.type === 'deposit' ? existing.amount : -existing.amount;
+      }
+    }
+    const amount = Number(bankTxForm.elements.amount.value) || 0;
+    const after = isDeposit ? balance + amount : balance - amount;
+    hint.innerHTML = `${escapeHtml(account.name)} balance: <strong>${money(balance)}</strong> → after: <strong style="color:${
+      after < 0 ? 'var(--danger)' : 'var(--green-text)'
+    }">${money(after)}</strong>`;
+  } else {
+    hint.textContent = '';
+  }
+}
+
+function openBankTxDialog(txId = null, preset = {}) {
+  if (!state.accounts.length) {
+    uiState.activeTab = 'bank';
+    renderTabs();
+    openAccountDialog();
+    return;
+  }
+  editingBankTxId = txId;
+  bankTxForm.reset();
+  document.querySelector('#bank-tx-account').innerHTML = state.accounts
+    .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${money(accountBalance(a))})</option>`)
+    .join('');
+
+  const existing = txId ? state.bankTx.find(t => t.id === txId) : null;
+  if (existing) {
+    document.querySelector('#bank-tx-eyebrow').textContent = 'EDIT BANK TRANSACTION';
+    document.querySelector('#bank-tx-title').textContent = 'Update transaction';
+    document.querySelector('#save-bank-tx-btn').textContent = 'Save changes';
+    bankTxForm.elements.bankType.value = existing.type;
+    bankTxForm.elements.accountId.value = existing.accountId;
+    bankTxForm.elements.amount.value = existing.amount;
+    bankTxForm.elements.date.value = existing.date;
+    bankTxForm.elements.name.value = existing.name;
+    bankTxForm.elements.note.value = existing.note || '';
+    bankTxForm.elements.putBack.checked = existing.putBack;
+    bankTxForm.elements.logExpense.checked = Boolean(existing.expenseId);
+    bankTxForm.elements.category.value = existing.category || 'Other';
+  } else {
+    document.querySelector('#bank-tx-eyebrow').textContent = 'BANK TRANSACTION';
+    document.querySelector('#bank-tx-title').textContent = 'Withdraw, purchase, or deposit';
+    document.querySelector('#save-bank-tx-btn').textContent = 'Save transaction';
+    bankTxForm.elements.bankType.value = preset.type || 'withdraw';
+    bankTxForm.elements.accountId.value = preset.accountId || state.accounts[0].id;
+    bankTxForm.elements.date.value = todayYMD();
+    bankTxForm.elements.category.value = 'Shopping & Wants';
+  }
+  syncBankTxFields();
+  bankTxDialog.showModal();
+}
+
+bankTxForm.addEventListener('input', syncBankTxFields);
+bankTxForm.addEventListener('change', syncBankTxFields);
+
+bankTxForm.onsubmit = event => {
+  event.preventDefault();
+  const form = new FormData(bankTxForm);
+  const type = form.get('bankType');
+  const isDeposit = type === 'deposit';
+  const amount = Number(form.get('amount'));
+  const existing = editingBankTxId ? state.bankTx.find(t => t.id === editingBankTxId) : null;
+
+  const entry = {
+    id: existing?.id || newId(),
+    accountId: form.get('accountId'),
+    type,
+    date: form.get('date'),
+    name: String(form.get('name')).trim(),
+    amount,
+    note: String(form.get('note') || '').trim(),
+    category: form.get('category') || 'Other',
+    putBack: !isDeposit && bankTxForm.elements.putBack.checked,
+    returnedAmount: existing ? Math.min(existing.returnedAmount, amount) : 0,
+    returnFor: existing?.returnFor || '',
+    expenseId: existing?.expenseId || ''
+  };
+
+  // Keep linked Daily log expense in sync
+  const wantsExpense = !isDeposit && bankTxForm.elements.logExpense.checked;
+  if (wantsExpense) {
+    const expenseData = {
+      date: entry.date,
+      name: entry.name,
+      amount: entry.amount,
+      type: 'expense',
+      category: entry.category,
+      note: `From ${accountName(entry.accountId)}`
+    };
+    const linked = entry.expenseId ? state.quickExpenses.find(e => e.id === entry.expenseId) : null;
+    if (linked) {
+      Object.assign(linked, expenseData);
+    } else {
+      entry.expenseId = newId();
+      state.quickExpenses.push({ id: entry.expenseId, ...expenseData });
+    }
+  } else if (entry.expenseId) {
+    state.quickExpenses = state.quickExpenses.filter(e => e.id !== entry.expenseId);
+    entry.expenseId = '';
+  }
+
+  if (existing) {
+    const idx = state.bankTx.findIndex(t => t.id === existing.id);
+    state.bankTx[idx] = entry;
+  } else {
+    state.bankTx.push(entry);
+    uiState.activeTab = 'bank';
+  }
+  bankTxDialog.close();
+  save();
+};
+
+document.querySelector('#add-bank-tx-btn').onclick = () => openBankTxDialog();
+document.querySelector('#add-bank-tx-quick').onclick = () => openBankTxDialog();
+document.querySelector('#bank-account-filter').onchange = () => renderBankTab();
 
 // ---------- Salary (Add / Edit Payday) Dialog ----------
 const salaryDialog = document.querySelector('#salary-dialog');
@@ -1662,12 +2143,6 @@ document.querySelector('#daily-category-filter').onchange = event => {
 
 document.querySelectorAll('dialog .close').forEach(btn => {
   btn.onclick = () => btn.closest('dialog').close();
-});
-
-document.querySelectorAll('dialog').forEach(dialog => {
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog) dialog.close();
-  });
 });
 
 populateCategorySelects();

@@ -51,12 +51,14 @@
 
     <section class="quick-actions" aria-label="Quick actions">
       <button class="primary" id="add-salary" type="button"><span>＋</span> Add payday</button>
+      <button class="secondary-action" id="add-bank-tx-quick" type="button"><span>＋</span> Bank withdraw / purchase</button>
       <button class="secondary-action" id="add-quick-tx" type="button"><span>＋</span> Log expense / income</button>
       <button class="secondary-action" id="add-goal-quick" type="button"><span>＋</span> New savings goal</button>
     </section>
 
     <nav class="tabs" id="main-tabs" aria-label="Tracker sections">
       <button type="button" class="tab active" data-tab="paydays">Paydays <span class="tab-count" id="count-paydays">0</span></button>
+      <button type="button" class="tab" data-tab="bank">Bank <span class="tab-count" id="count-bank">0</span></button>
       <button type="button" class="tab" data-tab="daily">Daily log <span class="tab-count" id="count-daily">0</span></button>
       <button type="button" class="tab" data-tab="breakdown">Breakdown</button>
       <button type="button" class="tab" data-tab="goals">Goals <span class="tab-count" id="count-goals">0</span></button>
@@ -78,6 +80,34 @@
         </div>
       </div>
       <div class="payday-list" id="payday-list"></div>
+    </section>
+
+    <section id="tab-bank" class="tab-panel" hidden>
+      <div class="panel-toolbar">
+        <div>
+          <p class="eyebrow">BANK &amp; E-WALLET BALANCES</p>
+          <h2>My accounts</h2>
+        </div>
+        <div class="toolbar-filters">
+          <button class="secondary" id="add-account-btn" type="button">＋ Add account</button>
+          <button class="primary" id="add-bank-tx-btn" type="button">＋ Transaction</button>
+        </div>
+      </div>
+      <div class="daily-summary-strip" id="bank-summary-strip"></div>
+      <div class="accounts-list" id="accounts-list"></div>
+      <div class="putback-section" id="putback-section"></div>
+      <div class="panel-toolbar" style="margin-top:18px">
+        <div>
+          <p class="eyebrow">HISTORY</p>
+          <h2>Bank transactions</h2>
+        </div>
+        <div class="toolbar-filters">
+          <select id="bank-account-filter" class="compact-select" aria-label="Filter by account">
+            <option value="all">All accounts</option>
+          </select>
+        </div>
+      </div>
+      <div class="daily-list" id="bank-tx-list"></div>
     </section>
 
     <section id="tab-daily" class="tab-panel" hidden>
@@ -287,6 +317,80 @@
         <span>Also record in Daily log (tracks cash outflow/inflow)</span>
       </label>
       <button class="primary save-salary" type="submit">Update goal</button>
+    </form>
+  </dialog>
+
+  <!-- Bank Account Dialog -->
+  <dialog id="account-dialog">
+    <form id="account-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="account-dialog-eyebrow">BANK ACCOUNT</p>
+      <h2 id="account-dialog-title">Add an account</h2>
+      <label>Account name
+        <input name="name" maxlength="30" placeholder="e.g. BDO Savings, GCash, BPI" required>
+      </label>
+      <label>Current balance
+        <input name="balance" type="number" step="0.01" placeholder="15000" required>
+      </label>
+      <p class="hint" id="account-balance-hint">Enter how much is in this account right now.</p>
+      <button class="primary save-salary" type="submit">Save account</button>
+    </form>
+  </dialog>
+
+  <!-- Bank Transaction Dialog -->
+  <dialog id="bank-tx-dialog">
+    <form id="bank-tx-form">
+      <button class="close" type="button" aria-label="Close">×</button>
+      <p class="eyebrow" id="bank-tx-eyebrow">BANK TRANSACTION</p>
+      <h2 id="bank-tx-title">Withdraw, purchase, or deposit</h2>
+      <div class="type-toggle three" role="radiogroup" aria-label="Bank transaction type">
+        <label class="type-option">
+          <input type="radio" name="bankType" value="withdraw" checked>
+          <span>Withdraw</span>
+        </label>
+        <label class="type-option">
+          <input type="radio" name="bankType" value="purchase">
+          <span>Online purchase</span>
+        </label>
+        <label class="type-option">
+          <input type="radio" name="bankType" value="deposit">
+          <span>Deposit</span>
+        </label>
+      </div>
+      <div class="form-row-2">
+        <label>Account
+          <select name="accountId" id="bank-tx-account" required></select>
+        </label>
+        <label>Amount
+          <input name="amount" type="number" min="0.01" step="0.01" placeholder="1000" required>
+        </label>
+      </div>
+      <div class="form-row-2">
+        <label>Date
+          <input name="date" type="date" required>
+        </label>
+        <label>Description
+          <input name="name" maxlength="48" placeholder="e.g. ATM cash, Shopee order" required>
+        </label>
+      </div>
+      <div id="bank-deduct-options">
+        <label class="checkbox-label">
+          <input name="putBack" type="checkbox">
+          <span>I need to put this money back later</span>
+        </label>
+        <label class="checkbox-label" id="bank-log-expense-wrap">
+          <input name="logExpense" type="checkbox">
+          <span>Also record as an expense in Daily log</span>
+        </label>
+        <label id="bank-category-wrap">Expense category
+          <select name="category" id="bank-tx-category"></select>
+        </label>
+      </div>
+      <label>Note (optional)
+        <input name="note" maxlength="80" placeholder="e.g. Borrowed from savings for rent">
+      </label>
+      <p class="hint" id="bank-tx-balance-hint"></p>
+      <button class="primary save-salary" type="submit" id="save-bank-tx-btn">Save transaction</button>
     </form>
   </dialog>
 
